@@ -1,6 +1,6 @@
 {
- "spent_usd": 10.77125409999999,
- "calls": 16182,
+ "spent_usd": 13.86482744999999,
+ "calls": 23275,
  "by_exp": {
   "calibrate": {
    "spent_usd": 0.49498474999999986,
@@ -49,11 +49,19 @@
   "f4_junction_gpt-5-mini-medium": {
    "spent_usd": 0.762154,
    "calls": 48
+  },
+  "h12_main": {
+   "spent_usd": 2.8199585999999943,
+   "calls": 6270
+  },
+  "h12_c3": {
+   "spent_usd": 0.2736147499999998,
+   "calls": 823
   }
  },
  "tokens": {
-  "input": 13449410,
-  "cached": 11904,
-  "output": 3710488
+  "input": 20821993,
+  "cached": 615168,
+  "output": 4403569
  }
 }

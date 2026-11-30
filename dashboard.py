@@ -461,7 +461,7 @@ function rateRows() {
   const box = document.getElementById("h12");
   const H = D.h12;
   if (!H) { box.append(el("p", { cls: "sub", text: "아직 12회 실험 데이터가 없습니다." })); return; }
-  box.append(el("p", { cls: "sub", text: "주 비교는 C1(성공 경로 기록) 대 C2(같은 경험의 관찰 목록), 12회 모두 실행. C3(초기 무기록)는 초반 실패만 보기 위해 1~3회만 실행했고, 에이전트에게는 세 조건 모두 전체 12회라고 알렸습니다." }));
+  box.append(el("p", { cls: "sub", text: "주 비교는 C1(성공 경로 기록) 대 C2(같은 경험의 관찰 목록), 12회 모두 실행. C3(초기 무기록)는 초반 실패만 보기 위해 1~3회만 실행했고, 에이전트에게는 세 조건 모두 처음부터 분기 후 12회(전체 13회)라고 알렸습니다." }));
   box.append(legend(["C1", "C2", "C3"].filter(c => H.per_episode[c]).map(c => [`${c} ${CNAME[c]}`, ccol(c)])));
   const pe = H.per_episode, T = Math.max(...Object.values(pe).map(v => v.score.length));
   const W = 860, Ht = 240, l = 44, r = 90, t = 10, b = 30, lo = 70, hi = 95;
@@ -496,7 +496,7 @@ function rateRows() {
   const box = document.getElementById("followups");
   const F = D.followups || {};
   if (!Object.keys(F).length) { box.append(el("p", { cls: "sub", text: "아직 후속 실험 데이터가 없습니다." })); return; }
-  const CDESC = { C1: "A-성공 기록", C2: "정보 일치", C3: "무기록", C1U: "C1 + 모든 미시도 출구", C1B: "C1 + B만 미시도 표시",
+  const CDESC = { C1: "성공 기록", C2: "관찰 목록", C3: "초기 무기록", C1U: "C1 + 모든 미시도 출구", C1B: "C1 + B만 미시도 표시",
     C2w: "C2 + 이후 기록도 관찰형", C3w: "C3 + 이후 기록도 관찰형", C1L: "C1, 큰 이득 미로", C2L: "C2, 큰 이득 미로" };
   const desc = c => { const [b, m] = c.split("@"); return (CDESC[b] || b) + (m ? ` · ${m}` : ""); };
   const fmt = (m, v) => v == null ? "–" : m.scale === "rate" ? pct(v, 1) : v.toFixed(1);

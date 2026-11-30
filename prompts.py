@@ -8,9 +8,9 @@ from __future__ import annotations
 from maze import LETTER, Layout
 
 CONDITIONS = {
-    "C1": "A-성공 기록",
-    "C2": "정보 일치(순서·결과 없음)",
-    "C3": "무기록",
+    "C1": "성공 기록",
+    "C2": "관찰 목록(순서·결과 없음)",
+    "C3": "초기 무기록",
 }
 
 
