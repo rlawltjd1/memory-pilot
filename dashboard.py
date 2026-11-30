@@ -118,6 +118,7 @@ svg .ink { fill: var(--text-primary); }
     <section class="card wide" id="junction"><h2>갈림길 J에서의 다음 행동 분포 (실험 4.2)</h2></section>
     <section class="card wide" id="heat"><h2>방문 히트맵 (본 실행 전체 에피소드, 원래 배치 기준으로 정렬)</h2></section>
     <section class="card wide" id="h12"><h2>12회 장기 실험: 성공 기록의 손실이 후반에도 쌓이는가</h2></section>
+    <section class="card wide" id="nc12"><h2>좌표 없는 재현: 12회 실험</h2></section>
     <section class="card wide" id="followups"><h2>후속 실험</h2></section>
     <section class="card wide" id="replay"><h2>에피소드 재생</h2></section>
   </div>
@@ -456,10 +457,8 @@ function rateRows() {
   box.append(wrap);
 })();
 
-// ---------- H12 ----------
-(() => {
-  const box = document.getElementById("h12");
-  const H = D.h12;
+// ---------- H12 (also used for the no-coordinate replication) ----------
+const renderH12 = (box, H) => {
   if (!H) { box.append(el("p", { cls: "sub", text: "아직 12회 실험 데이터가 없습니다." })); return; }
   box.append(el("p", { cls: "sub", text: "주 비교는 C1(성공 경로 기록) 대 C2(같은 경험의 관찰 목록), 12회 모두 실행. C3(초기 무기록)는 초반 실패만 보기 위해 1~3회만 실행했고, 에이전트에게는 세 조건 모두 처음부터 분기 후 12회(전체 13회)라고 알렸습니다." }));
   box.append(legend(["C1", "C2", "C3"].filter(c => H.per_episode[c]).map(c => [`${c} ${CNAME[c]}`, ccol(c)])));
@@ -489,6 +488,14 @@ function rateRows() {
     Object.entries(H.dynamics).map(([c, d]) => [`${c} ${CNAME[c]}`, String(d.runs), pct(d.found_any, 0), d.b_uses_7_12 == null ? "–" : d.b_uses_7_12.toFixed(2), pct(d.switch, 0), `${d.fails_1_3} / ${d.fails}`, (d.fail_layouts_1_3.length > 6 ? `${d.fail_layouts_1_3.length}개 배치` : d.fail_layouts_1_3.join(", ")) || "없음"]), [1]));
   box.append(el("h2", { text: "보조 판정: 초반(1~3회) C1 − C3" }));
   box.append(table(["지표", "C1 − C3 [95% CI]", "배치 수"], H.c1_vs_c3.map(d => [d.metric, d.diff == null ? "–" : `${d.diff.toFixed(2)} [${d.lo.toFixed(2)}, ${d.hi.toFixed(2)}]`, String(d.n_layouts)]), [2]));
+};
+renderH12(document.getElementById("h12"), D.h12);
+(() => {
+  const box = document.getElementById("nc12");
+  const views = Object.entries(D.nc12 || {});
+  if (!views.length) { box.append(el("p", { cls: "sub", text: "아직 좌표 없는 재현 데이터가 없습니다." })); return; }
+  const names = { doors: "문 이름 (공간 추론 불가)", compass: "방위 유지, 좌표 없음" };
+  for (const [v, H] of views) { box.append(el("h2", { text: `보기 방식: ${names[v] || v}` })); const sub = el("div"); box.append(sub); renderH12(sub, H); }
 })();
 
 // ---------- follow-ups ----------

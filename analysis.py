@@ -321,6 +321,8 @@ def summary(results_dir: Path):
         "layouts": {k: v.to_json() for k, v in LAYOUTS.items()},
         "followups": followup_summary(results_dir, rng),
         "h12": h12_summary(results_dir, rng),
+        "nc12": {v: s for v in ("doors", "compass")
+                 if (s := h12_summary(results_dir, rng, f"nc_{v}_main", f"nc_{v}_c3"))},
         "funnel_ep1": ep1,
     }
 
@@ -411,8 +413,13 @@ def followup_summary(results_dir: Path, rng):
             if c1 and c2:
                 pairs.append((c1[0], c2[0]))
         out["F4"] = compare([], junc, [], conds, pairs, rng)
+    for v in ("doors", "compass"):
+        junc = L(f"nc_{v}_junction")
+        if junc:
+            out[f"NC-{v}"] = compare([], junc, [], ["C1", "C2", "C3"], [("C1", "C2"), ("C2", "C3"), ("C1", "C3")], rng)
+    titles = dict(FOLLOWUPS, **{"NC-doors": "좌표 없는 재현 (문 이름, 공간 추론 불가): 갈림길", "NC-compass": "좌표 없는 재현 (방위 유지, 좌표 없음): 갈림길"})
     for k in out:
-        out[k]["title"] = FOLLOWUPS[k]
+        out[k]["title"] = titles[k]
     return out
 
 
@@ -420,9 +427,9 @@ def followup_summary(results_dir: Path, rng):
 BLOCKS = [("1~3회", 0, 3), ("4~6회", 3, 6), ("7~12회", 6, 12), ("1~12회", 0, 12)]
 
 
-def h12_summary(results_dir: Path, rng):
-    main = [run_metrics(r) for r in load(results_dir / "h12_main.jsonl")]
-    c3 = [run_metrics(r) for r in load(results_dir / "h12_c3.jsonl")]
+def h12_summary(results_dir: Path, rng, main_name="h12_main", c3_name="h12_c3"):
+    main = [run_metrics(r) for r in load(results_dir / f"{main_name}.jsonl")]
+    c3 = [run_metrics(r) for r in load(results_dir / f"{c3_name}.jsonl")]
     if not main and not c3:
         return None
     out = {"n": {c: sum(r["condition"] == c for r in main + c3) for c in ("C1", "C2", "C3")},

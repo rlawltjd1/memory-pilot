@@ -186,8 +186,8 @@ _rng = random.Random(0)
 def mock_reply(user: str) -> str:
     """Random but well-formed replies. Used only to test the pipeline; it encodes no hypothesis."""
     if '"action"' in user:
-        line = next((x for x in user.splitlines() if x.startswith("CURRENT CELL")), "")
-        opts = re.findall(r"(north|south|east|west) ->", line) or ["north"]
+        line = next((x for x in user.splitlines() if x.startswith(("CURRENT CELL", "CURRENT ROOM"))), "")
+        opts = re.findall(r"(north|south|east|west|door [A-D]) ->", line) or ["north"]
         return json.dumps({"action": _rng.choice(opts), "note": "mock"})
     if '"routes"' in user:
         routes = ["".join(_rng.choice("NESW") for _ in range(_rng.randint(6, 12))) for _ in range(_rng.randint(1, 4))]

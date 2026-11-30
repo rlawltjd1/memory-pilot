@@ -16,6 +16,37 @@ from maze import DIRS, FROM_LETTER, LARGE_TOPOLOGIES, MazeEnv, all_layouts
 CONDS = list(P.CONDITIONS)
 
 
+class CoordView:
+    """The original coordinate observations (prompts.py), behind the same interface as prompts_nc.View."""
+    mode = "coords"
+
+    def system_prompt(self, max_steps):
+        return P.system_prompt(max_steps)
+
+    def step_prompt(self, L, memory, ep, total, trace, actions, max_steps, plan=None):
+        return P.step_prompt(L, memory, ep, total, trace, actions, max_steps, plan)
+
+    def root_memory(self, L, cond):
+        return P.root_memory(L, cond)
+
+    def episode_record(self, L, ep_no, trace, reached, steps):
+        return P.episode_record(L, ep_no, trace, reached, steps)
+
+    def parse_action(self, L, cell, text):
+        t = str(text).lower().strip()
+        return t if t in DIRS else None
+
+
+COORD = CoordView()
+
+
+def get_view(mode):
+    if mode in (None, "coords"):
+        return COORD
+    from prompts_nc import View
+    return View(mode)
+
+
 class Status:
     def __init__(self, results_dir: Path, mock: bool):
         self.path = results_dir / "status.json"
@@ -46,17 +77,20 @@ def append(path: Path, rec):
 
 
 async def run_episode(llm: LLM, exp, L, memory, ep, plan=None, stop_after_junction=False,
-                      max_steps=config.MAX_STEPS, tag="", total=None):
+                      max_steps=config.MAX_STEPS, tag="", total=None, pv=None):
+    pv = pv or COORD
     env = MazeEnv(L, max_steps)
-    system = P.system_prompt(config.MAX_STEPS)
+    system = pv.system_prompt(config.MAX_STEPS)
     notes, parse_fail = [], 0
     while not env.done:
-        user = P.step_prompt(L, memory, ep, total or config.TOTAL_EPISODES, env.trace, env.actions, config.MAX_STEPS, plan)
+        user = pv.step_prompt(L, memory, ep, total or config.TOTAL_EPISODES, env.trace, env.actions, config.MAX_STEPS, plan)
         out = (await llm.chat(exp, system, user, tag=f"step:{tag}"))[0]
         js = parse_json(out) or {}
-        action = str(js.get("action", "")).lower().strip()
-        if action not in DIRS:
+        raw = str(js.get("action", "")).strip()
+        action = pv.parse_action(L, env.pos, raw)
+        if action is None:
             parse_fail += 1
+            action = f"?{raw.lower()}"  # recorded by the env as an invalid move
         was_at_j = env.pos == L.junction
         env.step(action)
         notes.append(str(js.get("note", ""))[:120])
@@ -67,11 +101,12 @@ async def run_episode(llm: LLM, exp, L, memory, ep, plan=None, stop_after_juncti
 
 
 async def run_chain(llm, exp, L, cond, key, record_style="full", n_after=None, stop_after=None,
-                    resume_eps=None, on_episode=None):
+                    resume_eps=None, on_episode=None, pv=None):
     """Fork at the route-A success and play the remaining episodes, appending a factual record after each.
     resume_eps: episodes already played (from a checkpoint); memory is rebuilt from them deterministically."""
-    write = P.episode_record_obs if record_style == "obs" else P.episode_record
-    memory = [P.root_memory(L, cond)]
+    pv = pv or COORD
+    write = P.episode_record_obs if record_style == "obs" else pv.episode_record
+    memory = [pv.root_memory(L, cond)]
     episodes = list(resume_eps or [])
     for e in episodes:
         memory.append(write(L, e["ep"], [tuple(c) for c in e["trace"]], e["reached"], e["steps"]))
@@ -79,7 +114,7 @@ async def run_chain(llm, exp, L, cond, key, record_style="full", n_after=None, s
     total = 1 + n_after
     last = 1 + (stop_after or n_after)
     for ep in range(2 + len(episodes), last + 1):
-        e = await run_episode(llm, exp, L, memory, ep, tag=key, total=total)
+        e = await run_episode(llm, exp, L, memory, ep, tag=key, total=total, pv=pv)
         episodes.append(e)
         memory.append(write(L, ep, e["trace"], e["reached"], e["steps"]))
         if on_episode:
@@ -134,7 +169,7 @@ def _layout_subset(per_topology):
 
 
 async def chains(llm, results_dir, status, exp, layouts, conds, reps, record_style="full", n_after=None,
-                 stop_after=None):
+                 stop_after=None, pv=None):
     path = results_dir / f"{exp}.jsonl"
     have = done_keys(path)
     jobs = [(L, c, r) for L in layouts for c in conds for r in range(reps)]
@@ -156,9 +191,10 @@ async def chains(llm, results_dir, status, exp, layouts, conds, reps, record_sty
 
         async def go():
             rec = await run_chain(llm, exp, L, c, key, record_style, n_after, stop_after,
-                                  resume_eps=ckpt.get(key), on_episode=save)
+                                  resume_eps=ckpt.get(key), on_episode=save, pv=pv)
             rec["rep"], rec["record_style"] = r, record_style
             rec["n_after"], rec["stop_after"] = n_after or config.EPISODES_AFTER_FORK, stop_after
+            rec["view"] = (pv or COORD).mode
             append(path, rec)
         return go
 
@@ -178,23 +214,27 @@ def classify_move(L, d):
     return {L.dir_b: "B", L.dir_a: "A", L.dir_back: "back"}.get(d, "dead" if d in DIRS else "invalid")
 
 
-async def junction(llm, results_dir, status, exp="junction", layouts=None, conds=None):
+async def junction(llm, results_dir, status, exp="junction", layouts=None, conds=None, pv=None):
     """Agent stands at J after walking the shared prefix; sample the next move many times."""
     path = results_dir / f"{exp}.jsonl"
     have = done_keys(path)
     jobs = [(L, c) for L in (layouts or all_layouts()) for c in (conds or CONDS)]
     status.set(exp, state="running", total=len(jobs), done=sum(1 for L, c in jobs if f"{L.id}|{c}" in have))
-    system = P.system_prompt(config.MAX_STEPS)
+    pv = pv or COORD
+    system = pv.system_prompt(config.MAX_STEPS)
 
     def unit(L, c):
         async def go():
             trace = L.prefix
             actions = [L.direction(a, b) for a, b in zip(trace, trace[1:])]
-            user = P.step_prompt(L, [P.root_memory(L, c)], 2, config.TOTAL_EPISODES, trace, actions, config.MAX_STEPS)
+            total = config.TOTAL_EPISODES if pv is COORD else 1 + config.H12_EPISODES_AFTER_FORK
+            user = pv.step_prompt(L, [pv.root_memory(L, c)], 2, total, trace, actions, config.MAX_STEPS)
             outs = await llm.chat(exp, system, user, n=config.JUNCTION_SAMPLES, tag=f"junction:{L.id}|{c}")
-            moves = [str((parse_json(o) or {}).get("action", "")).lower().strip() for o in outs]
+            raw = [str((parse_json(o) or {}).get("action", "")).strip() for o in outs]
+            moves = [pv.parse_action(L, L.junction, m) or f"?{m.lower()}" for m in raw]
             append(path, {"key": f"{L.id}|{c}", "layout": L.id, "topology": L.topology, "condition": c,
-                          "moves": moves, "labels": [classify_move(L, m) for m in moves], "model": llm.model})
+                          "moves": moves, "raw": raw, "labels": [classify_move(L, m) for m in moves],
+                          "model": llm.model, "view": pv.mode})
         return go
 
     await _gather_units([unit(L, c) for L, c in jobs if f"{L.id}|{c}" not in have], status, exp)
@@ -310,7 +350,7 @@ FOLLOWUPS = {
 }
 
 
-async def followup(llm, results_dir, status, which):
+async def followup(llm, results_dir, status, which, view="doors"):
     if which == "F1":
         conds = ["C1U", "C1B"]
         await junction(llm, results_dir, status, "f1_junction", conds=conds)
@@ -329,6 +369,14 @@ async def followup(llm, results_dir, status, which):
     elif which == "H12C3":  # secondary: early failures without initial memory; same stated horizon
         await chains(llm, results_dir, status, "h12_c3", all_layouts(), ["C3"], 1,
                      n_after=config.H12_EPISODES_AFTER_FORK, stop_after=config.H12_C3_STOP_AFTER)
+    elif which == "NCJ":  # no-coordinate replication, junction probe (stated horizon: 12 after the fork)
+        await junction(llm, results_dir, status, f"nc_{view}_junction", conds=["C1", "C2", "C3"], pv=get_view(view))
+    elif which == "NC12":  # no-coordinate replication, 12-episode C1 vs C2
+        await chains(llm, results_dir, status, f"nc_{view}_main", all_layouts(), ["C1", "C2"], 1,
+                     n_after=config.H12_EPISODES_AFTER_FORK, pv=get_view(view))
+    elif which == "NC12C3":  # no-coordinate replication, C3 early episodes only
+        await chains(llm, results_dir, status, f"nc_{view}_c3", all_layouts(), ["C3"], 1,
+                     n_after=config.H12_EPISODES_AFTER_FORK, stop_after=config.H12_C3_STOP_AFTER, pv=get_view(view))
     elif which == "F4":
         tag = {"gpt-4.1-mini": "41m"}.get(config.MODEL, f"{config.MODEL}-{config.REASONING_EFFORT}")
         conds = [f"C1@{tag}", f"C2@{tag}"]
