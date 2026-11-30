@@ -1,0 +1,78 @@
+{
+ "mock": false,
+ "model": "gpt-5-mini",
+ "experiments": {
+  "calibrate": {
+   "state": "done",
+   "total": 12,
+   "done": 12,
+   "updated": 1796015194.4469085
+  },
+  "junction": {
+   "state": "done",
+   "total": 72,
+   "done": 72,
+   "updated": 1796016817.569469
+  },
+  "diagnose": {
+   "state": "done",
+   "total": 648,
+   "done": 648,
+   "updated": 1796016936.396251
+  },
+  "main": {
+   "state": "done",
+   "total": 72,
+   "done": 72,
+   "updated": 1796016781.0453632
+  },
+  "f1_junction": {
+   "state": "done",
+   "total": 48,
+   "done": 48,
+   "updated": 1796019696.0488021
+  },
+  "f1_select": {
+   "state": "done",
+   "total": 192,
+   "done": 192,
+   "updated": 1796019702.5314343
+  },
+  "f1_main": {
+   "state": "done",
+   "total": 48,
+   "done": 48,
+   "updated": 1796019702.5377676
+  },
+  "f2_main": {
+   "state": "done",
+   "total": 48,
+   "done": 48,
+   "updated": 1796019132.8128307
+  },
+  "f3_junction": {
+   "state": "done",
+   "total": 32,
+   "done": 32,
+   "updated": 1796019714.1122901
+  },
+  "f3_main": {
+   "state": "done",
+   "total": 32,
+   "done": 32,
+   "updated": 1796019714.1158917
+  },
+  "f4_junction_41m": {
+   "state": "done",
+   "total": 48,
+   "done": 48,
+   "updated": 1796019737.870604
+  },
+  "f4_junction_gpt-5-mini-medium": {
+   "state": "done",
+   "total": 48,
+   "done": 48,
+   "updated": 1796019813.1603794
+  }
+ }
+}

@@ -1,0 +1,59 @@
+{
+ "spent_usd": 10.77125409999999,
+ "calls": 16182,
+ "by_exp": {
+  "calibrate": {
+   "spent_usd": 0.49498474999999986,
+   "calls": 1340
+  },
+  "junction": {
+   "spent_usd": 0.9447059999999998,
+   "calls": 72
+  },
+  "diagnose": {
+   "spent_usd": 1.3705980000000022,
+   "calls": 1296
+  },
+  "main": {
+   "spent_usd": 1.9704087000000026,
+   "calls": 4900
+  },
+  "f1_junction": {
+   "spent_usd": 0.7449260000000001,
+   "calls": 48
+  },
+  "f1_select": {
+   "spent_usd": 0.15853399999999995,
+   "calls": 192
+  },
+  "f1_main": {
+   "spent_usd": 1.3635141500000012,
+   "calls": 2976
+  },
+  "f2_main": {
+   "spent_usd": 1.4753127499999983,
+   "calls": 2965
+  },
+  "f3_junction": {
+   "spent_usd": 0.4634479999999999,
+   "calls": 32
+  },
+  "f3_main": {
+   "spent_usd": 0.9648357499999981,
+   "calls": 2265
+  },
+  "f4_junction_41m": {
+   "spent_usd": 0.057832000000000015,
+   "calls": 48
+  },
+  "f4_junction_gpt-5-mini-medium": {
+   "spent_usd": 0.762154,
+   "calls": 48
+  }
+ },
+ "tokens": {
+  "input": 13449410,
+  "cached": 11904,
+  "output": 3710488
+ }
+}
