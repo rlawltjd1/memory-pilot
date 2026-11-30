@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import random
 import re
 import time
@@ -101,6 +102,10 @@ class LLM:
         """Returns n completions. Raises BudgetExceeded when the cap would be crossed."""
         async with self.sem:
             if self.mock:
+                fail_after = int(os.environ.get("MOCK_QUOTA_AFTER", "0"))
+                self._mock_calls = getattr(self, "_mock_calls", 0) + 1
+                if fail_after and self._mock_calls > fail_after:
+                    raise RuntimeError("Error code: 429 - insufficient_quota (mock)")
                 outs = [mock_reply(user) for _ in range(n)]
                 usage = {"input": int((len(system) + len(user)) / 3.5), "cached": 0, "output": 25 * n}
                 cost = cost_of("gpt-5-mini", usage)

@@ -66,18 +66,24 @@ async def run_episode(llm: LLM, exp, L, memory, ep, plan=None, stop_after_juncti
             "steps": env.steps, "score": env.score, "parse_fail": parse_fail}
 
 
-async def run_chain(llm, exp, L, cond, key, record_style="full", n_after=None, stop_after=None):
-    """Fork at the route-A success and play the remaining episodes, appending a factual record after each."""
-    memory = [P.root_memory(L, cond)]
-    episodes = []
+async def run_chain(llm, exp, L, cond, key, record_style="full", n_after=None, stop_after=None,
+                    resume_eps=None, on_episode=None):
+    """Fork at the route-A success and play the remaining episodes, appending a factual record after each.
+    resume_eps: episodes already played (from a checkpoint); memory is rebuilt from them deterministically."""
     write = P.episode_record_obs if record_style == "obs" else P.episode_record
+    memory = [P.root_memory(L, cond)]
+    episodes = list(resume_eps or [])
+    for e in episodes:
+        memory.append(write(L, e["ep"], [tuple(c) for c in e["trace"]], e["reached"], e["steps"]))
     n_after = n_after or config.EPISODES_AFTER_FORK
     total = 1 + n_after
     last = 1 + (stop_after or n_after)
-    for ep in range(2, last + 1):
+    for ep in range(2 + len(episodes), last + 1):
         e = await run_episode(llm, exp, L, memory, ep, tag=key, total=total)
         episodes.append(e)
         memory.append(write(L, ep, e["trace"], e["reached"], e["steps"]))
+        if on_episode:
+            on_episode(episodes)
     return {"key": key, "layout": L.id, "topology": L.topology, "condition": cond, "episodes": episodes}
 
 
@@ -87,6 +93,8 @@ async def _gather_units(units, status, exp):
 
     gate = asyncio.Semaphore(config.CONCURRENCY)  # finish units in order instead of starting all at once
 
+    errors = []
+
     async def wrap(make):
         async with gate:
             if stopped["flag"]:
@@ -95,10 +103,22 @@ async def _gather_units(units, status, exp):
                 await make()
                 status.tick(exp)
             except BudgetExceeded as e:
-                stopped.update(flag=True, reason=str(e))
+                stopped.update(flag=True, reason=f"budget cap: {e}")
+            except Exception as e:  # noqa: BLE001
+                msg = str(e)
+                if "insufficient_quota" in msg or "quota" in msg.lower() or "billing" in msg.lower():
+                    stopped.update(flag=True, reason="API 잔액 부족 (충전 후 같은 명령으로 이어서 실행)")
+                else:
+                    errors.append(msg[:200])
 
     await asyncio.gather(*[wrap(u) for u in units])
-    status.set(exp, state=f"stopped: budget ({stopped['reason']})" if stopped["flag"] else "done")
+    if stopped["flag"]:
+        state = f"stopped: {stopped['reason']}"
+    elif errors:
+        state = f"incomplete: {len(errors)} units failed ({errors[0][:80]}); rerun to retry"
+    else:
+        state = "done"
+    status.set(exp, state=state)
 
 
 def _layout_subset(per_topology):
@@ -120,11 +140,23 @@ async def chains(llm, results_dir, status, exp, layouts, conds, reps, record_sty
     jobs = [(L, c, r) for L in layouts for c in conds for r in range(reps)]
     status.set(exp, state="running", total=len(jobs), done=sum(1 for L, c, r in jobs if f"{L.id}|{c}|{r}" in have))
 
+    ckpt_path = results_dir / f"{exp}.checkpoint.jsonl"
+    ckpt = {}
+    if ckpt_path.exists():
+        for line in ckpt_path.read_text().splitlines():
+            if line.strip():
+                x = json.loads(line)
+                ckpt[x["key"]] = x["episodes"]  # last line per key wins
+
     def unit(L, c, r):
         key = f"{L.id}|{c}|{r}"
 
+        def save(episodes):
+            append(ckpt_path, {"key": key, "episodes": episodes})
+
         async def go():
-            rec = await run_chain(llm, exp, L, c, key, record_style, n_after, stop_after)
+            rec = await run_chain(llm, exp, L, c, key, record_style, n_after, stop_after,
+                                  resume_eps=ckpt.get(key), on_episode=save)
             rec["rep"], rec["record_style"] = r, record_style
             rec["n_after"], rec["stop_after"] = n_after or config.EPISODES_AFTER_FORK, stop_after
             append(path, rec)
