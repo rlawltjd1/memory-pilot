@@ -320,6 +320,7 @@ def summary(results_dir: Path):
         "heatmaps": heatmaps(main_runs, main_recs), "replay": replay,
         "layouts": {k: v.to_json() for k, v in LAYOUTS.items()},
         "followups": followup_summary(results_dir, rng),
+        "h12": h12_summary(results_dir, rng),
         "funnel_ep1": ep1,
     }
 
@@ -412,4 +413,54 @@ def followup_summary(results_dir: Path, rng):
         out["F4"] = compare([], junc, [], conds, pairs, rng)
     for k in out:
         out[k]["title"] = FOLLOWUPS[k]
+    return out
+
+
+# ---------------- H12: 12-episode long-horizon run ----------------
+BLOCKS = [("1~3회", 0, 3), ("4~6회", 3, 6), ("7~12회", 6, 12), ("1~12회", 0, 12)]
+
+
+def h12_summary(results_dir: Path, rng):
+    main = [run_metrics(r) for r in load(results_dir / "h12_main.jsonl")]
+    c3 = [run_metrics(r) for r in load(results_dir / "h12_c3.jsonl")]
+    if not main and not c3:
+        return None
+    out = {"n": {c: sum(r["condition"] == c for r in main + c3) for c in ("C1", "C2", "C3")},
+           "per_episode": {}, "blocks": [], "c1_vs_c3": [], "dynamics": {}}
+    for c, rs in (("C1", [r for r in main if r["condition"] == "C1"]),
+                  ("C2", [r for r in main if r["condition"] == "C2"]), ("C3", c3)):
+        if not rs:
+            continue
+        n_ep = max(len(r["eps"]) for r in rs)
+        out["per_episode"][c] = {
+            "score": [float(np.mean([r["eps"][i]["score"] for r in rs if len(r["eps"]) > i])) for i in range(n_ep)],
+            "b_rate": [float(np.mean([r["eps"][i]["completed_b"] for r in rs if len(r["eps"]) > i])) for i in range(n_ep)],
+        }
+        out["dynamics"][c] = {
+            "runs": len(rs),
+            "found_any": float(np.mean([r["found"] for r in rs])),
+            "first_b": [r["first_b"] for r in rs],
+            "b_uses_7_12": float(np.mean([sum(e["completed_b"] for e in r["eps"][6:12]) for r in rs])) if n_ep >= 12 else None,
+            "fails": int(sum(not e["reached"] for r in rs for e in r["eps"])),
+            "fails_1_3": int(sum(not e["reached"] for r in rs for e in r["eps"][:3])),
+            "fail_layouts_1_3": sorted({r["layout"] for r in rs if any(not e["reached"] for e in r["eps"][:3])}),
+            "switch": float(np.mean([any(_route(e) != _route(r["eps"][0]) for e in r["eps"][1:]) for r in rs])),
+        }
+    full = [r for r in main if len(r["eps"]) >= 12]
+    for name, a, b in BLOCKS:
+        val = lambda r, a=a, b=b: float(sum(e["score"] for e in r["eps"][a:b]))
+        row = {"block": name, "means": {}}
+        for c in ("C1", "C2"):
+            rs = [r for r in full if r["condition"] == c]
+            if rs:
+                row["means"][c] = float(np.mean([val(r) for r in rs]))
+        row["diff_C2_C1"] = diff_ci(full, "C2", "C1", val, rng)
+        out["blocks"].append(row)
+    early = [r for r in main if r["condition"] == "C1"] + c3
+    for name, fn in (("1~3회 점수 합", lambda r: float(sum(e["score"] for e in r["eps"][:3]))),
+                     ("1~3회 실패 수", lambda r: float(sum(not e["reached"] for e in r["eps"][:3]))),
+                     ("1~3회 이동 수 합", lambda r: float(sum(e["steps"] for e in r["eps"][:3])))):
+        d = diff_ci(early, "C1", "C3", fn, rng)
+        d["metric"] = name
+        out["c1_vs_c3"].append(d)
     return out

@@ -16,12 +16,14 @@ PRICES = {
     "gpt-4o-mini": {"input": 0.15, "cached_input": 0.075, "output": 0.60},
 }
 
-TOTAL_BUDGET_USD = 12.0  # raised from 5.0 at the user's request
+TOTAL_BUDGET_USD = 14.5  # raised for the 12-episode run; ledger runs ~31% below actual billing
 # Per-experiment caps (sum <= total). An experiment stops cleanly when its cap is reached.
 EXP_BUDGET_USD = {"calibrate": 0.5, "junction": 1.3, "diagnose": 2.5, "main": 2.2,  # junction raised from 0.9
                   # follow-ups (user raised the total to $12; account credit $12.84)
                   "f1_junction": 0.85, "f1_select": 0.2, "f1_main": 2.0, "f2_main": 2.0,
-                  "f3_junction": 0.65, "f3_main": 1.3, "f4_junction_41m": 0.5, "f4_junction_gpt-5-mini-medium": 1.2}
+                  "f3_junction": 0.65, "f3_main": 1.3, "f4_junction_41m": 0.5, "f4_junction_gpt-5-mini-medium": 1.2,
+                  # H12 long-horizon run (account balance $4.95 at start; ledger x1.31 ~= billing)
+                  "h12_main": 3.3, "h12_c3": 0.35}
 
 # Experiment shape
 MAX_STEPS = 20
@@ -32,6 +34,8 @@ DIAG_SAMPLES_PER_LAYOUT = 4  # 24 layouts x 4 = 96 per condition
 MAIN_REPS_PER_LAYOUT = 1  # 24 runs per condition (reduced plan)
 CALIB_LAYOUTS_PER_TOPOLOGY = 4  # one per direction of B
 CALIB_CONDITIONS = ["C3"]  # C1 was run on the first 6 calibration layouts
+H12_EPISODES_AFTER_FORK = 12
+H12_C3_STOP_AFTER = 3  # C3 only answers the early-failure question
 EXEC_PROBE_MAX_STEPS = 6  # (3) execution probe stops after leaving J or after this many moves
 
 BOOTSTRAP = 2000

@@ -32,7 +32,7 @@ async def _with_dashboard(coro, results_dir, mock):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["validate", "calibrate", "junction", "diagnose", "main", "all", "dashboard", "report",
-                                    "F1", "F2", "F3", "F4"])
+                                    "F1", "F2", "F3", "F4", "H12", "H12C3"])
     ap.add_argument("--mock", action="store_true", help="random agent, no API calls (pipeline test)")
     args = ap.parse_args()
     results_dir = ROOT / ("results_mock" if args.mock else "results")
@@ -57,7 +57,7 @@ def main():
     names = ["junction", "diagnose", "main"] if args.cmd == "all" else [args.cmd]
 
     async def go():
-        if args.cmd.startswith("F"):
+        if args.cmd.startswith(("F", "H")):
             await runner.followup(llm, results_dir, status, args.cmd)
             print(args.cmd, f"spent ${llm.ledger.data['spent_usd']:.3f}")
             return

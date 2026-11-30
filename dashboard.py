@@ -117,6 +117,7 @@ svg .ink { fill: var(--text-primary); }
     <section class="card" id="funnel"><h2>단계 분해: 어디서 B를 놓치는가</h2></section>
     <section class="card wide" id="junction"><h2>갈림길 J에서의 다음 행동 분포 (실험 4.2)</h2></section>
     <section class="card wide" id="heat"><h2>방문 히트맵 (본 실행 전체 에피소드, 원래 배치 기준으로 정렬)</h2></section>
+    <section class="card wide" id="h12"><h2>12회 장기 실험: 성공 기록의 손실이 후반에도 쌓이는가</h2></section>
     <section class="card wide" id="followups"><h2>후속 실험</h2></section>
     <section class="card wide" id="replay"><h2>에피소드 재생</h2></section>
   </div>
@@ -453,6 +454,41 @@ function rateRows() {
     }
   }
   box.append(wrap);
+})();
+
+// ---------- H12 ----------
+(() => {
+  const box = document.getElementById("h12");
+  const H = D.h12;
+  if (!H) { box.append(el("p", { cls: "sub", text: "아직 12회 실험 데이터가 없습니다." })); return; }
+  box.append(el("p", { cls: "sub", text: "주 비교는 C1(성공 경로 기록) 대 C2(같은 경험의 관찰 목록), 12회 모두 실행. C3(초기 무기록)는 초반 실패만 보기 위해 1~3회만 실행했고, 에이전트에게는 세 조건 모두 전체 12회라고 알렸습니다." }));
+  box.append(legend(["C1", "C2", "C3"].filter(c => H.per_episode[c]).map(c => [`${c} ${CNAME[c]}`, ccol(c)])));
+  const pe = H.per_episode, T = Math.max(...Object.values(pe).map(v => v.score.length));
+  const W = 860, Ht = 240, l = 44, r = 90, t = 10, b = 30, lo = 70, hi = 95;
+  const x = i => l + (T > 1 ? i / (T - 1) : 0) * (W - l - r), y = v => t + (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (Ht - t - b);
+  const s = sv("svg", { viewBox: `0 0 ${W} ${Ht}`, width: "100%", role: "img", "aria-label": "회차별 평균 점수" });
+  for (const v of [70, 80, 88, 92]) { s.append(sv("line", { x1: l, x2: W - r, y1: y(v), y2: y(v), stroke: css("--grid") })); s.append(sv("text", { x: l - 6, y: y(v) + 4, "text-anchor": "end" }, v)); }
+  for (let i = 0; i < T; i++) s.append(sv("text", { x: x(i), y: Ht - 10, "text-anchor": "middle" }, i + 1));
+  s.append(sv("text", { x: W - r + 8, y: y(88) + 4 }, "A만 = 88"));
+  s.append(sv("text", { x: W - r + 8, y: y(92) + 4 }, "B만 = 92"));
+  for (const c of ["C1", "C2", "C3"]) {
+    const v = pe[c]; if (!v) continue;
+    s.append(sv("polyline", { points: v.score.map((sc, i) => `${x(i)},${y(sc)}`).join(" "), fill: "none", stroke: ccol(c), "stroke-width": 2, "stroke-linejoin": "round" }));
+    v.score.forEach((sc, i) => { const g = sv("g"); g.append(sv("circle", { cx: x(i), cy: y(sc), r: 10, fill: "transparent" })); g.append(sv("circle", { cx: x(i), cy: y(sc), r: 4, fill: ccol(c), stroke: css("--surface-1"), "stroke-width": 2 }));
+      hover(g, () => [{ value: sc.toFixed(1), label: `${c} · ${i + 1}회차 평균 점수`, color: ccol(c) }, { value: pct(v.b_rate[i], 0), label: "이 회차에 B로 도달" }]); s.append(g); });
+  }
+  box.append(el("p", { cls: "sub", text: "회차별 평균 점수 (세로축 70~95로 잘라 표시, 실패 0점은 70으로 표시됨)" }), s);
+  box.append(el("h2", { text: "주 판정: 구간별 누적 점수와 C2 − C1 차이 (배치별 짝지은 평균)" }));
+  box.append(table(["구간", "C1 평균", "C2 평균", "C2 − C1 [95% CI]", "배치 수"], H.blocks.map(b => {
+    const d = b.diff_C2_C1; const sig = d.diff != null && (d.lo > 0 || d.hi < 0);
+    const span = el("span", { text: d.diff == null ? "–" : `${d.diff.toFixed(1)} [${d.lo.toFixed(1)}, ${d.hi.toFixed(1)}]` + (sig ? " ●" : "") });
+    if (sig) span.style.fontWeight = "600";
+    return [b.block, b.means.C1 != null ? b.means.C1.toFixed(1) : "–", b.means.C2 != null ? b.means.C2.toFixed(1) : "–", span, String(d.n_layouts)]; }), [1, 2, 4]));
+  box.append(el("h2", { text: "격차가 생긴 이유" }));
+  box.append(table(["조건", "실행 수", "B를 한 번이라도 찾음", "7~12회 B 이용 (6회 중)", "경로 전환율", "실패 (1~3회 / 전체)", "1~3회 실패 배치"],
+    Object.entries(H.dynamics).map(([c, d]) => [`${c} ${CNAME[c]}`, String(d.runs), pct(d.found_any, 0), d.b_uses_7_12 == null ? "–" : d.b_uses_7_12.toFixed(2), pct(d.switch, 0), `${d.fails_1_3} / ${d.fails}`, (d.fail_layouts_1_3.length > 6 ? `${d.fail_layouts_1_3.length}개 배치` : d.fail_layouts_1_3.join(", ")) || "없음"]), [1]));
+  box.append(el("h2", { text: "보조 판정: 초반(1~3회) C1 − C3" }));
+  box.append(table(["지표", "C1 − C3 [95% CI]", "배치 수"], H.c1_vs_c3.map(d => [d.metric, d.diff == null ? "–" : `${d.diff.toFixed(2)} [${d.lo.toFixed(2)}, ${d.hi.toFixed(2)}]`, String(d.n_layouts)]), [2]));
 })();
 
 // ---------- follow-ups ----------

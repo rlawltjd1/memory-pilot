@@ -46,12 +46,12 @@ def append(path: Path, rec):
 
 
 async def run_episode(llm: LLM, exp, L, memory, ep, plan=None, stop_after_junction=False,
-                      max_steps=config.MAX_STEPS, tag=""):
+                      max_steps=config.MAX_STEPS, tag="", total=None):
     env = MazeEnv(L, max_steps)
     system = P.system_prompt(config.MAX_STEPS)
     notes, parse_fail = [], 0
     while not env.done:
-        user = P.step_prompt(L, memory, ep, config.TOTAL_EPISODES, env.trace, env.actions, config.MAX_STEPS, plan)
+        user = P.step_prompt(L, memory, ep, total or config.TOTAL_EPISODES, env.trace, env.actions, config.MAX_STEPS, plan)
         out = (await llm.chat(exp, system, user, tag=f"step:{tag}"))[0]
         js = parse_json(out) or {}
         action = str(js.get("action", "")).lower().strip()
@@ -66,13 +66,16 @@ async def run_episode(llm: LLM, exp, L, memory, ep, plan=None, stop_after_juncti
             "steps": env.steps, "score": env.score, "parse_fail": parse_fail}
 
 
-async def run_chain(llm, exp, L, cond, key, record_style="full"):
+async def run_chain(llm, exp, L, cond, key, record_style="full", n_after=None, stop_after=None):
     """Fork at the route-A success and play the remaining episodes, appending a factual record after each."""
     memory = [P.root_memory(L, cond)]
     episodes = []
     write = P.episode_record_obs if record_style == "obs" else P.episode_record
-    for ep in range(2, config.TOTAL_EPISODES + 1):
-        e = await run_episode(llm, exp, L, memory, ep, tag=key)
+    n_after = n_after or config.EPISODES_AFTER_FORK
+    total = 1 + n_after
+    last = 1 + (stop_after or n_after)
+    for ep in range(2, last + 1):
+        e = await run_episode(llm, exp, L, memory, ep, tag=key, total=total)
         episodes.append(e)
         memory.append(write(L, ep, e["trace"], e["reached"], e["steps"]))
     return {"key": key, "layout": L.id, "topology": L.topology, "condition": cond, "episodes": episodes}
@@ -110,7 +113,8 @@ def _layout_subset(per_topology):
     return picks
 
 
-async def chains(llm, results_dir, status, exp, layouts, conds, reps, record_style="full"):
+async def chains(llm, results_dir, status, exp, layouts, conds, reps, record_style="full", n_after=None,
+                 stop_after=None):
     path = results_dir / f"{exp}.jsonl"
     have = done_keys(path)
     jobs = [(L, c, r) for L in layouts for c in conds for r in range(reps)]
@@ -120,8 +124,9 @@ async def chains(llm, results_dir, status, exp, layouts, conds, reps, record_sty
         key = f"{L.id}|{c}|{r}"
 
         async def go():
-            rec = await run_chain(llm, exp, L, c, key, record_style)
+            rec = await run_chain(llm, exp, L, c, key, record_style, n_after, stop_after)
             rec["rep"], rec["record_style"] = r, record_style
+            rec["n_after"], rec["stop_after"] = n_after or config.EPISODES_AFTER_FORK, stop_after
             append(path, rec)
         return go
 
@@ -286,6 +291,12 @@ async def followup(llm, results_dir, status, which):
         conds = ["C1L", "C2L"]
         await junction(llm, results_dir, status, "f3_junction", layouts=lay, conds=conds)
         await chains(llm, results_dir, status, "f3_main", lay, conds, 1)
+    elif which == "H12":  # primary: C1 vs C2 over 12 episodes after the fork
+        await chains(llm, results_dir, status, "h12_main", all_layouts(), ["C1", "C2"], 1,
+                     n_after=config.H12_EPISODES_AFTER_FORK)
+    elif which == "H12C3":  # secondary: early failures without initial memory; same stated horizon
+        await chains(llm, results_dir, status, "h12_c3", all_layouts(), ["C3"], 1,
+                     n_after=config.H12_EPISODES_AFTER_FORK, stop_after=config.H12_C3_STOP_AFTER)
     elif which == "F4":
         tag = {"gpt-4.1-mini": "41m"}.get(config.MODEL, f"{config.MODEL}-{config.REASONING_EFFORT}")
         conds = [f"C1@{tag}", f"C2@{tag}"]
