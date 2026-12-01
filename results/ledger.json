@@ -1,6 +1,6 @@
 {
- "spent_usd": 13.86482744999999,
- "calls": 23275,
+ "spent_usd": 14.852202449999995,
+ "calls": 23347,
  "by_exp": {
   "calibrate": {
    "spent_usd": 0.49498474999999986,
@@ -57,11 +57,15 @@
   "h12_c3": {
    "spent_usd": 0.2736147499999998,
    "calls": 823
+  },
+  "nc_doors_junction": {
+   "spent_usd": 0.9873750000000003,
+   "calls": 72
   }
  },
  "tokens": {
-  "input": 20821993,
+  "input": 21836893,
   "cached": 615168,
-  "output": 4403569
+  "output": 4770394
  }
 }

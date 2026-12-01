@@ -26,7 +26,7 @@ EXP_BUDGET_USD = {"calibrate": 0.5, "junction": 1.3, "diagnose": 2.5, "main": 2.
                   # H12 long-horizon run (account balance $4.95 at start; ledger x1.31 ~= billing)
                   "h12_main": 3.3, "h12_c3": 0.35,
                   # no-coordinate replication (not yet run)
-                  "nc_doors_junction": 1.0, "nc_doors_main": 3.3, "nc_doors_c3": 0.35,
+                  "nc_doors_junction": 1.2, "nc_doors_main": 3.3, "nc_doors_c3": 0.35,
                   "nc_compass_junction": 1.0, "nc_compass_main": 3.3, "nc_compass_c3": 0.35}
 
 # Experiment shape
